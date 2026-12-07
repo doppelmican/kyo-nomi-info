@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '0 3 * * 1'
   workflow_dispatch:
+    inputs:
+      send_first_issue:
+        description: Send the first issue X draft link to LINE once
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -10,6 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   notify:
+    if: github.event_name != 'workflow_dispatch' || !inputs.send_first_issue
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -139,4 +145,37 @@ jobs:
               except (OSError, KeyError, TypeError):
                   result('PROCESSING_ERROR')
                   raise SystemExit(1) from None
+          PY
+  send_first_issue:
+    if: github.event_name == 'workflow_dispatch' && inputs.send_first_issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send X draft link to LINE
+        env:
+          LINE_ACCESS_TOKEN: ${{ secrets.LINE_ACCESS_TOKEN }}
+          LINE_RECIPIENT_ID: ${{ secrets.LINE_RECIPIENT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, uuid
+          from urllib.error import HTTPError
+          from urllib.parse import quote
+          from urllib.request import Request, urlopen
+          post = ('京呑みinfo 創刊号「四条河原町で、ひとりで一杯。」を公開しました🍊\n'
+                  '昼の小皿、木屋町の地酒、路地のクラフトビール。立ち飲み3軒と、ひと休みや〆に寄りたいお店を紹介します。\n'
+                  'https://doppelmican.github.io/kyo-nomi-info/issues/2026-12-07.html\n#京呑みinfo')
+          text = '京呑みinfo 創刊号のX告知\n▼ 文面入りの投稿画面を開く\nhttps://x.com/intent/post?text=' + quote(post, safe='')
+          data = json.dumps({'to': os.environ['LINE_RECIPIENT_ID'], 'messages': [{'type': 'text', 'text': text}]}).encode()
+          key = str(uuid.uuid5(uuid.NAMESPACE_URL, 'https://doppelmican.github.io/kyo-nomi-info/issues/2026-12-07.html#first-announcement-draft'))
+          req = Request('https://api.line.me/v2/bot/message/push', data=data, headers={
+              'Authorization': 'Bearer ' + os.environ['LINE_ACCESS_TOKEN'],
+              'Content-Type': 'application/json', 'X-Line-Retry-Key': key,
+          })
+          try:
+              with urlopen(req, timeout=30):
+                  print('LINE accepted the first issue draft link.')
+          except HTTPError as error:
+              if error.code != 409 or not error.headers.get('x-line-accepted-request-id'):
+                  raise SystemExit(f'LINE HTTP {error.code}') from None
+              print('LINE already accepted the first issue draft link.')
           PY
