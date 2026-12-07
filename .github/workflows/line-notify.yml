@@ -1,79 +1,142 @@
 name: LINE issue notification
 on:
-  push:
-    branches: [main]
-    paths: [line-notification.txt]
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: kyoto-line-${{ github.event_name }}
+  cancel-in-progress: false
 jobs:
   notify:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 4
     steps:
-      - name: Wait for the published issue and send to LINE
+      - name: Check published issue and notify
         env:
           GH_TOKEN: ${{ github.token }}
           LINE_ACCESS_TOKEN: ${{ secrets.LINE_ACCESS_TOKEN }}
           LINE_RECIPIENT_ID: ${{ secrets.LINE_RECIPIENT_ID }}
         run: |
           python3 - <<'PY'
-          import base64, json, os, time, uuid
+          import base64
+          import json
+          import os
+          import re
+          import time
+          import uuid
+          from datetime import datetime
           from urllib.error import HTTPError, URLError
-          from urllib.parse import urlencode
+          from urllib.parse import quote, urlencode
           from urllib.request import Request, urlopen
+          from zoneinfo import ZoneInfo
 
-          token = os.environ['LINE_ACCESS_TOKEN']
-          recipient = os.environ['LINE_RECIPIENT_ID']
-          if not token or not recipient:
-              raise SystemExit('Set LINE_ACCESS_TOKEN and LINE_RECIPIENT_ID in repository secrets.')
+          SITE = 'https://doppelmican.github.io/kyo-nomi-info/'
+          REPO = os.environ['GITHUB_REPOSITORY']
+          REVISION = os.environ['GITHUB_SHA']
+          DRY_RUN = os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
+          NOW = datetime.now(ZoneInfo('Asia/Tokyo'))
+          DAY = NOW.date().isoformat()
 
-          revision = os.environ['GITHUB_SHA']
-          repo = os.environ['GITHUB_REPOSITORY']
-          name = 'line-notification.txt'
-          source = Request(
-              f'https://api.github.com/repos/{repo}/contents/{name}?ref={revision}',
-              headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN']},
-          )
-          with urlopen(source, timeout=15) as response:
-              expected = base64.b64decode(json.load(response)['content'])
-          message = expected.decode('utf-8').strip()
-          if not message or len(message.encode('utf-16-le')) // 2 > 5000:
-              raise SystemExit('LINE message must contain 1 to 5000 UTF-16 code units.')
+          def result(code):
+              print(f'LINE_RESULT {DAY} {code}', flush=True)
 
-          site = 'https://doppelmican.github.io/kyo-nomi-info/'
-          for attempt in range(30):
-              query = urlencode({'v': revision, 'attempt': attempt})
+          def file_at_revision(path, optional=False):
+              query = urlencode({'ref': REVISION})
+              request = Request(
+                  f'https://api.github.com/repos/{REPO}/contents/{path}?{query}',
+                  headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN']},
+              )
               try:
-                  with urlopen(site + name + '?' + query, timeout=8) as response:
-                      if response.read() == expected:
-                          break
-              except (HTTPError, URLError, TimeoutError):
-                  pass
-              time.sleep(8)
-          else:
-              raise SystemExit('Pages has not published the notification file for this revision.')
-
-          payload = {'to': recipient, 'messages': [{'type': 'text', 'text': message}]}
-          key = str(uuid.uuid5(uuid.NAMESPACE_URL, site + name + '\n' + message))
-          request = Request(
-              'https://api.line.me/v2/bot/message/push',
-              data=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
-              headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'X-Line-Retry-Key': key},
-          )
-          for attempt in range(3):
-              try:
-                  with urlopen(request, timeout=15):
-                      print('LINE accepted the notification.')
-                  break
+                  with urlopen(request, timeout=10) as response:
+                      return base64.b64decode(json.load(response)['content'])
               except HTTPError as error:
-                  if error.code == 409 and error.headers.get('x-line-accepted-request-id'):
-                      print('LINE already accepted this notification.')
-                      break
-                  if error.code < 500:
-                      raise SystemExit(f'LINE rejected the notification (HTTP {error.code}).') from None
-              except (URLError, TimeoutError):
-                  pass
-              time.sleep(2 ** attempt)
-          else:
-              raise SystemExit('LINE did not confirm acceptance.')
+                  if optional and error.code == 404:
+                      return None
+                  raise
+
+          def published(path, expected):
+              try:
+                  with urlopen(SITE + path + '?' + urlencode({'v': REVISION}), timeout=10) as response:
+                      return response.read() == expected
+              except (OSError, HTTPError, URLError):
+                  return False
+
+          def run():
+              if not DRY_RUN and (NOW.weekday() != 0 or NOW.hour != 12 or NOW.minute >= 10):
+                  result('OUTSIDE_WINDOW')
+                  return
+              index = file_at_revision('index.html')
+              latest = re.search(rb'<section\b[^>]*\bid=["\']latest["\'][^>]*>(.*?)</section>', index, re.S)
+              date = re.search(rb'<time\b[^>]*\bdatetime=["\'](\d{4}-\d{2}-\d{2})["\']', latest[1]) if latest else None
+              if not date:
+                  raise ValueError('ISSUE_DATE_UNVERIFIED')
+              if date[1].decode() != DAY:
+                  result('NO_NEW_ISSUE')
+                  return
+              if not published('', index):
+                  result('PAGES_UNCONFIRMED')
+                  return
+
+              raw = file_at_revision('line-issue.json', optional=True)
+              issue = json.loads(raw) if raw else {}
+              if issue.get('date') != DAY or not isinstance(issue.get('x_post'), str) or not issue['x_post'].strip():
+                  raise ValueError('X_POST_MISSING')
+              title = issue.get('title', '')
+              path = issue.get('page_path', '')
+              if not isinstance(title, str) or not title.strip() or path != f'issues/{DAY}.html':
+                  raise ValueError('ISSUE_METADATA_INVALID')
+              page = file_at_revision(path, optional=True)
+              if page is None or DAY.encode() not in page or not published(path, page):
+                  result('PAGES_UNCONFIRMED')
+                  return
+
+              post = issue['x_post'].strip()
+              link = 'https://x.com/intent/post?text=' + quote(post, safe='')
+              message = f'京都 酒場通信 {NOW.month}/{NOW.day}号「{title.strip()}」を公開しました。\n\n▼ 号を読む\n{SITE}{path}\n\n▼ X投稿文\n{post}\n\n▼ X投稿画面を開く\n{link}'
+              if len(message.encode('utf-16-le')) // 2 > 5000:
+                  raise ValueError('MESSAGE_TOO_LONG')
+              if DRY_RUN:
+                  result('DRY_RUN_READY')
+                  return
+
+              token = os.environ['LINE_ACCESS_TOKEN']
+              recipient = os.environ['LINE_RECIPIENT_ID']
+              if not token or not recipient:
+                  raise ValueError('LINE_CONFIGURATION_MISSING')
+              retry_key = str(uuid.uuid5(uuid.NAMESPACE_URL, SITE + path))
+              request = Request(
+                  'https://api.line.me/v2/bot/message/push',
+                  data=json.dumps({'to': recipient, 'messages': [{'type': 'text', 'text': message}]},
+                                  ensure_ascii=False).encode(),
+                  headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
+                           'X-Line-Retry-Key': retry_key},
+              )
+              for attempt in range(3):
+                  try:
+                      with urlopen(request, timeout=10):
+                          result('SENT')
+                          return
+                  except HTTPError as error:
+                      if error.code == 409 and error.headers.get('x-line-accepted-request-id'):
+                          result('ALREADY_SENT')
+                          return
+                      if error.code < 500:
+                          raise ValueError(f'LINE_HTTP_{error.code}') from None
+                  except (URLError, TimeoutError):
+                      pass
+                  if attempt < 2:
+                      time.sleep(2 ** attempt)
+              raise ValueError('LINE_ACCEPTANCE_UNCONFIRMED')
+
+          if __name__ == '__main__':
+              try:
+                  run()
+              except ValueError as error:
+                  result(str(error) if re.fullmatch(r'[A-Z0-9_]+', str(error)) else 'INVALID_ISSUE_DATA')
+                  raise SystemExit(1) from None
+              except (OSError, KeyError, TypeError):
+                  result('PROCESSING_ERROR')
+                  raise SystemExit(1) from None
           PY
