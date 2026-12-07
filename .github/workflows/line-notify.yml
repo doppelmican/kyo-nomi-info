@@ -1,0 +1,79 @@
+name: LINE issue notification
+on:
+  push:
+    branches: [main]
+    paths: [line-notification.txt]
+permissions:
+  contents: read
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Wait for the published issue and send to LINE
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINE_ACCESS_TOKEN: ${{ secrets.LINE_ACCESS_TOKEN }}
+          LINE_RECIPIENT_ID: ${{ secrets.LINE_RECIPIENT_ID }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, time, uuid
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          token = os.environ['LINE_ACCESS_TOKEN']
+          recipient = os.environ['LINE_RECIPIENT_ID']
+          if not token or not recipient:
+              raise SystemExit('Set LINE_ACCESS_TOKEN and LINE_RECIPIENT_ID in repository secrets.')
+
+          revision = os.environ['GITHUB_SHA']
+          repo = os.environ['GITHUB_REPOSITORY']
+          name = 'line-notification.txt'
+          source = Request(
+              f'https://api.github.com/repos/{repo}/contents/{name}?ref={revision}',
+              headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN']},
+          )
+          with urlopen(source, timeout=15) as response:
+              expected = base64.b64decode(json.load(response)['content'])
+          message = expected.decode('utf-8').strip()
+          if not message or len(message.encode('utf-16-le')) // 2 > 5000:
+              raise SystemExit('LINE message must contain 1 to 5000 UTF-16 code units.')
+
+          site = 'https://doppelmican.github.io/kyo-nomi-info/'
+          for attempt in range(30):
+              query = urlencode({'v': revision, 'attempt': attempt})
+              try:
+                  with urlopen(site + name + '?' + query, timeout=8) as response:
+                      if response.read() == expected:
+                          break
+              except (HTTPError, URLError, TimeoutError):
+                  pass
+              time.sleep(8)
+          else:
+              raise SystemExit('Pages has not published the notification file for this revision.')
+
+          payload = {'to': recipient, 'messages': [{'type': 'text', 'text': message}]}
+          key = str(uuid.uuid5(uuid.NAMESPACE_URL, site + name + '\n' + message))
+          request = Request(
+              'https://api.line.me/v2/bot/message/push',
+              data=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
+              headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'X-Line-Retry-Key': key},
+          )
+          for attempt in range(3):
+              try:
+                  with urlopen(request, timeout=15):
+                      print('LINE accepted the notification.')
+                  break
+              except HTTPError as error:
+                  if error.code == 409 and error.headers.get('x-line-accepted-request-id'):
+                      print('LINE already accepted this notification.')
+                      break
+                  if error.code < 500:
+                      raise SystemExit(f'LINE rejected the notification (HTTP {error.code}).') from None
+              except (URLError, TimeoutError):
+                  pass
+              time.sleep(2 ** attempt)
+          else:
+              raise SystemExit('LINE did not confirm acceptance.')
+          PY
