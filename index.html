@@ -53,12 +53,19 @@
       .masthead p { margin-top: .35rem; }
       .issues li { grid-template-columns: 1fr; }
     }
+    .shop-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
+    .shop-group { background: #fffbf2; border: 1px solid var(--line); border-top: 3px solid var(--rust); padding: 1rem 1.15rem; }
+    .shop-group h3 { margin: 0 0 .6rem; }
+    .shop-list { list-style: none; padding: 0; margin: 0; }
+    .shop-list li { border-top: 1px solid var(--line); padding: .55rem 0; }
+    .shop-list a:hover { color: var(--rust); }
+    .shop-list small { display: block; color: var(--muted); }
   </style>
 </head>
 <body id="top">
   <header class="wrap bar">
     <a class="brand" href="./">京呑みinfo</a>
-    <nav class="nav" aria-label="サイト案内"><a href="#latest">最新号</a><a href="#archive">バックナンバー</a></nav>
+    <nav class="nav" aria-label="サイト案内"><a href="#latest">最新号</a><a href="#shops">お店一覧</a><a href="#archive">バックナンバー</a></nav>
   </header>
   <main>
     <div class="masthead"><div class="wrap">
@@ -79,6 +86,37 @@
         <a class="read" href="issues/2026-12-07.html">創刊号を読む</a>
       </article>
     </section>
+    <section id="shops" class="section wrap" aria-labelledby="shops-title">
+      <h2 id="shops-title">お店一覧</h2>
+      <div class="shop-groups">
+        <div class="shop-group">
+          <h3>居酒屋・立ち飲み</h3>
+          <ul class="shop-list">
+            <li><a href="issues/2026-12-07.html#suiba">すいば 四条河原町店</a><small>四条河原町</small></li>
+            <li><a href="issues/2026-12-07.html#kiyokiyo">京都スタンド きよきよ 木屋町</a><small>木屋町</small></li>
+          </ul>
+        </div>
+        <div class="shop-group">
+          <h3>バー・ビアスタンド</h3>
+          <ul class="shop-list">
+            <li><a href="issues/2026-12-07.html#umineko">スタンドうみねこ コト</a><small>御幸町</small></li>
+          </ul>
+        </div>
+        <div class="shop-group">
+          <h3>カフェ・喫茶</h3>
+          <ul class="shop-list">
+            <li><a href="issues/2026-12-07.html#soiree">喫茶ソワレ</a><small>四条木屋町</small></li>
+            <li><a href="issues/2026-12-07.html#karafuneya">からふね屋珈琲 三条本店</a><small>三条河原町</small></li>
+          </ul>
+        </div>
+        <div class="shop-group">
+          <h3>〆の一軒</h3>
+          <ul class="shop-list">
+            <li><a href="issues/2026-12-07.html#yuko">麺屋 優光 河原町</a><small>四条河原町</small></li>
+          </ul>
+        </div>
+      </div>
+    </section>
     <section id="archive" class="section wrap" aria-labelledby="archive-title">
       <h2 id="archive-title">バックナンバー</h2>
       <ul class="issues">
@@ -89,4 +127,3 @@
   <footer class="wrap"><a href="#top">ページの先頭へ</a></footer>
 </body>
 </html>
-
