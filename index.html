@@ -6,12 +6,53 @@
   <meta name="description" content="京都の居酒屋や立ち飲みを、街ごとに紹介する京呑みinfo。最新号とバックナンバーを掲載。">
   <title>京呑みinfo</title>
   <style>
-    :root{color-scheme:light;--paper:#f7f1e5;--ink:#261b16;--muted:#6c594c;--line:#d7c6ac;--red:#8f3225;--serif:"Yu Mincho","Hiragino Mincho ProN",serif}
-    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.75 system-ui,sans-serif}a{color:inherit;text-underline-offset:.24em}a:focus-visible{outline:2px solid currentColor;outline-offset:4px}.wrap{width:min(1050px,calc(100% - 2.5rem));margin-inline:auto}
-    .bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem 1.5rem;padding-block:.85rem}.brand{font:700 1.25rem var(--serif);text-decoration:none}.nav{display:flex;gap:.6rem 1.4rem;flex-wrap:wrap;font-size:.9rem}
-    .masthead{background:#34231d;color:#fff3e0;border-bottom:5px solid var(--red)}.masthead .wrap{padding-block:clamp(2.9rem,8vw,6.5rem)}h1,h2,h3{font-family:var(--serif);line-height:1.35}h1{font-size:clamp(3.25rem,10vw,7.5rem);letter-spacing:-.045em;margin:0}.masthead p{color:#f1d6b9;margin:1rem 0 0}
-    .section{padding-block:clamp(2rem,5vw,3.8rem);border-bottom:1px solid var(--line)}h2{font-size:clamp(1.65rem,4vw,2.25rem);margin:0 0 1.1rem}.feature{padding:clamp(1.1rem,4vw,2.3rem);background:#fffbf2;border:1px solid var(--line);border-top:4px solid var(--red)}.meta{color:var(--muted);font-size:.9rem;margin:0}.feature h3{font-size:clamp(1.5rem,5vw,2.65rem);margin:.4rem 0}.feature p:not(.meta){max-width:40rem}.read{display:inline-block;background:var(--red);color:#fff8eb;padding:.55rem 1rem;font-weight:700;text-decoration:none}.read:hover{background:#682419}
-    .issues{padding:0;margin:0;list-style:none}.issues li{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;border-top:1px solid var(--line);padding:.8rem 0}.issues time,footer{color:var(--muted)}footer{padding-block:1.2rem;font-size:.9rem}
+    :root {
+      color-scheme: light;
+      --paper: #f8f2e7;
+      --ink: #222a24;
+      --muted: #615c4d;
+      --line: #dacdb7;
+      --green: #142e29;
+      --rust: #913b2a;
+      --gold: #e8b776;
+      --serif: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.8 system-ui, sans-serif; }
+    a { color: inherit; text-underline-offset: .24em; }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 5px; }
+    .wrap { width: min(1180px, calc(100% - 3rem)); margin-inline: auto; }
+    .bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem 1.5rem; padding-block: .85rem; }
+    .brand { font: 700 1.2rem var(--serif); text-decoration: none; }
+    .nav { display: flex; gap: .6rem 1.4rem; flex-wrap: wrap; font-size: .88rem; }
+    .nav a { text-decoration: none; }
+    .nav a:hover, .issues a:hover { color: var(--rust); text-decoration: underline; }
+    .masthead { background: var(--green); color: #fff4df; border-bottom: 4px solid var(--gold); }
+    .masthead .wrap { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: clamp(1.25rem, 4vw, 3.75rem); padding-block: clamp(1.25rem, 4vw, 3.1rem); }
+    h1, h2, h3 { font-family: var(--serif); line-height: 1.35; }
+    h1 { font-size: clamp(2.8rem, 6.25vw, 5.45rem); letter-spacing: -.04em; margin: 0; }
+    .masthead p { color: #ffe0bc; max-width: 24rem; margin: .8rem 0 0; }
+    .cover-art { margin: 0; border: 1px solid #aa8055; padding: clamp(.25rem, 1vw, .55rem); background: #0f241f; }
+    .cover-art img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+    .section { padding-block: clamp(1.8rem, 4.5vw, 3.25rem); border-bottom: 1px solid var(--line); }
+    h2 { font-size: clamp(1.55rem, 3.5vw, 2rem); margin: 0 0 1rem; }
+    .feature { padding: clamp(1.25rem, 4vw, 2.3rem); background: #fffbf2; border: 1px solid var(--line); border-left: 4px solid var(--rust); }
+    .meta { color: var(--rust); font-size: .9rem; font-weight: 650; margin: 0; }
+    .feature h3 { font-size: clamp(1.55rem, 4vw, 2.65rem); margin: .35rem 0 .55rem; }
+    .feature p:not(.meta) { max-width: 40rem; color: var(--muted); margin: 0 0 1.2rem; }
+    .read { display: inline-flex; align-items: center; gap: 1.5rem; background: var(--rust); color: #fff9ed; padding: .6rem 1rem; font-size: .92rem; font-weight: 700; text-decoration: none; }
+    .read:hover { background: #6e281d; }
+    .read::after { content: '→'; }
+    .issues { padding: 0; margin: 0; list-style: none; }
+    .issues li { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: .25rem 1.25rem; border-top: 1px solid var(--line); padding: .9rem 0; }
+    .issues time, footer { color: var(--muted); }
+    footer { padding-block: 1.15rem; font-size: .87rem; }
+    @media (max-width: 720px) {
+      .wrap { width: calc(100% - 2rem); }
+      .masthead .wrap { grid-template-columns: 1fr; }
+      .masthead p { margin-top: .35rem; }
+      .issues li { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body id="top">
@@ -21,8 +62,13 @@
   </header>
   <main>
     <div class="masthead"><div class="wrap">
-      <h1>京呑みinfo</h1>
-      <p>京都の居酒屋と立ち飲みを、街ごとに紹介します。</p>
+      <div>
+        <h1>京呑みinfo</h1>
+        <p>京都の居酒屋と立ち飲みを、街ごとに紹介します。</p>
+      </div>
+      <figure class="cover-art">
+        <img src="mikan-izakaya-cover.jpg" width="1280" height="720" fetchpriority="high" alt="提灯が灯るみかん居酒屋のカウンターで働くふたりと、黄色い看板マスコットのもみちかん">
+      </figure>
     </div></div>
     <section id="latest" class="section wrap" aria-labelledby="latest-title">
       <h2 id="latest-title">最新号</h2>
@@ -43,3 +89,4 @@
   <footer class="wrap"><a href="#top">ページの先頭へ</a></footer>
 </body>
 </html>
+
