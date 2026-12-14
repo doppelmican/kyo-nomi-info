@@ -1,7 +1,5 @@
 name: LINE issue notification
 on:
-  schedule:
-    - cron: '0 3 * * 1'
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,7 +33,7 @@ jobs:
           SITE = 'https://doppelmican.github.io/kyo-nomi-info/'
           REPO = os.environ['GITHUB_REPOSITORY']
           REVISION = os.environ['GITHUB_SHA']
-          DRY_RUN = os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
+          DRY_RUN = False
           NOW = datetime.now(ZoneInfo('Asia/Tokyo'))
           DAY = NOW.date().isoformat()
 
@@ -64,7 +62,7 @@ jobs:
                   return False
 
           def run():
-              if not DRY_RUN and (NOW.weekday() != 0 or NOW.hour != 12 or NOW.minute >= 10):
+              if os.environ['GITHUB_EVENT_NAME'] != 'workflow_dispatch' or DAY != '2026-12-14':
                   result('OUTSIDE_WINDOW')
                   return
               index = file_at_revision('index.html')
@@ -94,7 +92,7 @@ jobs:
 
               post = issue['x_post'].strip()
               link = 'https://x.com/intent/post?text=' + quote(post, safe='')
-              message = f'京都 酒場通信 {NOW.month}/{NOW.day}号「{title.strip()}」を公開しました。\n\n▼ 号を読む\n{SITE}{path}\n\n▼ X投稿文\n{post}\n\n▼ X投稿画面を開く\n{link}'
+              message = f'京呑みinfo {NOW.month}/{NOW.day}号「{title.strip()}」を公開しました。\n\n▼ 号を読む\n{SITE}{path}\n\n▼ X投稿文\n{post}\n\n▼ X投稿画面を開く\n{link}'
               if len(message.encode('utf-16-le')) // 2 > 5000:
                   raise ValueError('MESSAGE_TOO_LONG')
               if DRY_RUN:
