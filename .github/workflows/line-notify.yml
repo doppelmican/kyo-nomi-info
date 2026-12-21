@@ -1,7 +1,8 @@
 name: LINE issue notification
 on:
   schedule:
-    - cron: '0 3 * * 1'
+    - cron: '0 3 * * 1'  # Monday 12:00 JST
+    - cron: '23 3,5,7 * * 1'  # Monday 12:23, 14:23, 16:23 JST
   workflow_dispatch:
 permissions:
   contents: read
@@ -64,7 +65,9 @@ jobs:
                   return False
 
           def run():
-              if not DRY_RUN and (NOW.weekday() != 0 or NOW.hour != 12 or NOW.minute >= 10):
+              # Limit sends to the issue's Monday in Japan. This stays within
+              # LINE's 24-hour retry-key validity, including delayed runs.
+              if not DRY_RUN and (NOW.weekday() != 0 or NOW.hour < 12):
                   result('OUTSIDE_WINDOW')
                   return
               index = file_at_revision('index.html')
