@@ -1,5 +1,9 @@
 name: LINE issue notification
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'line-issue.json'
   schedule:
     - cron: '0 3 * * 1'  # Monday 12:00 JST
     - cron: '23 3,5,7 * * 1'  # Monday 12:23, 14:23, 16:23 JST
@@ -12,7 +16,7 @@ concurrency:
 jobs:
   notify:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 35
     steps:
       - name: Check published issue and notify
         env:
@@ -36,9 +40,14 @@ jobs:
           SITE = 'https://doppelmican.github.io/kyo-nomi-info/'
           REPO = os.environ['GITHUB_REPOSITORY']
           REVISION = os.environ['GITHUB_SHA']
-          DRY_RUN = os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
-          NOW = datetime.now(ZoneInfo('Asia/Tokyo'))
+          EVENT = os.environ['GITHUB_EVENT_NAME']
+          DRY_RUN = EVENT == 'workflow_dispatch'
+          JST = ZoneInfo('Asia/Tokyo')
+          NOW = datetime.now(JST)
           DAY = NOW.date().isoformat()
+          NOON = NOW.replace(hour=12, minute=0, second=0, microsecond=0)
+          MAX_NOON_WAIT = 20 * 60
+          MAX_PAGES_WAIT = 10 * 60
 
           def result(code):
               print(f'LINE_RESULT {DAY} {code}', flush=True)
@@ -59,15 +68,30 @@ jobs:
 
           def published(path, expected):
               try:
-                  with urlopen(SITE + path + '?' + urlencode({'v': REVISION}), timeout=10) as response:
+                  query = urlencode({'v': REVISION, 'check': time.time_ns()})
+                  request = Request(SITE + path + '?' + query, headers={'Cache-Control': 'no-cache'})
+                  with urlopen(request, timeout=10) as response:
                       return response.read() == expected
               except (OSError, HTTPError, URLError):
                   return False
 
+          def wait_for_pages(index, path, page):
+              deadline = time.monotonic() + MAX_PAGES_WAIT
+              while True:
+                  if published('', index) and published(path, page):
+                      return True
+                  remaining = deadline - time.monotonic()
+                  if EVENT != 'push' or remaining <= 0:
+                      return False
+                  time.sleep(min(20, remaining))
+
+          def in_delivery_window():
+              current = datetime.now(JST)
+              # All sends for one issue stay within LINE's retry-key validity.
+              return current.date() == NOW.date() and current >= NOON
+
           def run():
-              # Limit sends to the issue's Monday in Japan. This stays within
-              # LINE's 24-hour retry-key validity, including delayed runs.
-              if not DRY_RUN and (NOW.weekday() != 0 or NOW.hour < 12):
+              if not DRY_RUN and (NOW.weekday() != 0 or (EVENT != 'push' and NOW < NOON)):
                   result('OUTSIDE_WINDOW')
                   return
               index = file_at_revision('index.html')
@@ -78,10 +102,6 @@ jobs:
               if date[1].decode() != DAY:
                   result('NO_NEW_ISSUE')
                   return
-              if not published('', index):
-                  result('PAGES_UNCONFIRMED')
-                  return
-
               raw = file_at_revision('line-issue.json', optional=True)
               issue = json.loads(raw) if raw else {}
               if issue.get('date') != DAY or not isinstance(issue.get('x_post'), str) or not issue['x_post'].strip():
@@ -91,7 +111,19 @@ jobs:
               if not isinstance(title, str) or not title.strip() or path != f'issues/{DAY}.html':
                   raise ValueError('ISSUE_METADATA_INVALID')
               page = file_at_revision(path, optional=True)
-              if page is None or DAY.encode() not in page or not published(path, page):
+              if page is None or DAY.encode() not in page:
+                  result('PAGES_UNCONFIRMED')
+                  return
+
+              if EVENT == 'push':
+                  seconds_to_noon = (NOON - datetime.now(JST)).total_seconds()
+                  if seconds_to_noon > MAX_NOON_WAIT:
+                      result('WAITING_FOR_NOON')
+                      return
+                  if seconds_to_noon > 0:
+                      time.sleep(seconds_to_noon)
+
+              if not wait_for_pages(index, path, page):
                   result('PAGES_UNCONFIRMED')
                   return
 
@@ -117,6 +149,9 @@ jobs:
                            'X-Line-Retry-Key': retry_key},
               )
               for attempt in range(3):
+                  if not in_delivery_window():
+                      result('OUTSIDE_WINDOW')
+                      return
                   try:
                       with urlopen(request, timeout=10):
                           result('SENT')
